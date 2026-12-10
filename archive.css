@@ -36,3 +36,55 @@ dialog{width:min(540px,92vw);max-height:80dvh;background:#171420;color:#eee8f4;b
 @media(max-height:600px) and (max-width:700px){.heroCopy p{font-size:13px}.planet{left:75%}.home{padding-bottom:1vh}h1{font-size:48px}.flightMode .worlds{top:68px}.flightMode .bubble{width:min(55vw,37vh)}.sector .kicker{display:none}.inside small,.open{font-size:8px}.inside strong{font-size:17px}.world p{font-size:12px}}
 .planet{mask-image:radial-gradient(circle at center,#000 30%,#000c 48%,transparent 69%)}
 @media(prefers-reduced-motion:no-preference){.flightMode .universe::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 66% 48%,#fff1f5bd 0%,#e8aaff52 6%,#7044b926 19%,transparent 50%);animation:ignition 1.4s ease-out both}@keyframes ignition{0%{opacity:0}16%{opacity:.95}100%{opacity:0}}}
+
+html.flightMode, .flightMode body { overflow: hidden; overscroll-behavior: none; }
+.flightMode dialog { overscroll-behavior: contain; }
+@media (prefers-reduced-motion: no-preference) {
+  .dust {
+    inset: -10%; width: 120%; height: 120%;
+    background: radial-gradient(ellipse at 30% 65%, #7e5baa24, transparent 42%),
+                radial-gradient(ellipse at 82% 35%, #68499b29, transparent 32%);
+    animation: nebula-drift 19s ease-in-out infinite alternate;
+  }
+  .bubble { animation: orbit-float 7s ease-in-out infinite; }
+  .world:nth-child(even) .bubble { animation-duration: 8.8s; animation-delay: -3s; }
+  .world:nth-child(3n) .bubble { animation-delay: -1.8s; }
+  .bubble::after {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    background: conic-gradient(from 20deg, transparent 0 60%, #d8c2ff66 66%, #fffbebed 68%, transparent 73%);
+    mask-image: radial-gradient(circle closest-side, transparent 94%, black 98%, transparent 100%);
+    animation: rim-light 8s linear infinite;
+  }
+  .world:nth-child(even) .bubble::after { animation-delay: -4s; animation-direction: reverse; }
+  .world[inert] .bubble, .world[inert] .bubble::after { animation-play-state: paused; }
+  @keyframes nebula-drift {
+    from { transform: translate(-4%, 2%) rotate(-4deg); }
+    to { transform: translate(5%, -3%) rotate(4deg); }
+  }
+  @keyframes orbit-float {
+    0%, 100% { translate: -2px 4px; }
+    50% { translate: 3px -5px; }
+  }
+  @keyframes rim-light { to { transform: rotate(360deg); } }
+}
+
+#skipIntro { display:none; background:transparent; color:#e0d1ed; border:1px solid #cbb7e449; border-radius:20px; padding:6px 14px; font:12px Arial; }
+.arrival #skipIntro { display:block; }
+.arrival .hint { display:none; }
+@media (prefers-reduced-motion:no-preference) {
+  .arrived .heroCopy > *, .arrived .planet, .arrived .universe::after { animation:none; }
+  .arrival .planet { animation: horizon-arrival 4.9s both; transform-origin:0 0; }
+  .arrival .heroCopy > * { animation: arrive 1.15s 2.75s both; }
+  .arrival .heroCopy h1 { animation-delay:2.95s; }
+  .arrival .heroCopy p { animation-delay:3.18s; }
+  .arrival .heroCopy .launch { animation-delay:3.4s; }
+  .arrival .objectLabel { animation:arrive .8s 3.8s both; }
+  .flightMode.arrival .universe::after { animation: lens-flare 4.9s both; }
+  @keyframes horizon-arrival {
+    0%,36% { opacity:0; scale:.24; filter:blur(14px); }
+    55% { opacity:.42; scale:.58; filter:blur(6px); }
+    76% { opacity:1; scale:1.045; filter:blur(0); }
+    100% { opacity:1; scale:1; }
+  }
+  @keyframes lens-flare { 0%,48% {opacity:0} 61% {opacity:.86} 84%,100% {opacity:0} }
+}

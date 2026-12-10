@@ -11,27 +11,40 @@ const dialog = select('#index');
 const compact = matchMedia('(max-width:700px)');
 const reduced = matchMedia('(prefers-reduced-motion:reduce)');
 const clamp = value => Math.max(0, Math.min(1, value));
-let perScene, sectors, stride, progress = 0, current = -1, scrollFrame = 0;
+let perScene, sectors, progress = 0, current = -1, target = 0, transition = 0;
 
 function go(page, instant = false) {
-  const bounded = Math.max(0, Math.min(sectors, page));
-  window.scrollTo({top: bounded * stride, behavior: instant || reduced.matches ? 'instant' : 'smooth'});
+  target = Math.max(0, Math.min(sectors, page));
+  if (target > 0) finishArrival();
+  cancelAnimationFrame(transition);
+  transition = 0;
+  if (instant || reduced.matches || progress === target) {
+    progress = target;
+    paintScene();
+    return;
+  }
+
+  const origin = progress;
+  const started = performance.now();
+  function advance(now) {
+    const t = clamp((now - started) / 620);
+    const ease = t * t * (3 - 2 * t);
+    progress = t === 1 ? target : origin + (target - origin) * ease;
+    paintScene();
+    transition = t === 1 ? 0 : requestAnimationFrame(advance);
+  }
+  transition = requestAnimationFrame(advance);
 }
 
 function arrange() {
-  const firstProject = Math.max(0, (current - 1) * (perScene || 1));
+  const firstProject = Math.max(0, (target - 1) * (perScene || 1));
   perScene = compact.matches ? 1 : 2;
   sectors = Math.ceil(worlds.length / perScene);
-  stride = Math.max(360, Math.round(innerHeight * .78));
-  document.body.style.height = (innerHeight + sectors * stride) + 'px';
-  if (current > 0) go(1 + Math.floor(firstProject / perScene), true);
   current = -1;
-  paintScene();
+  go(target ? 1 + Math.floor(firstProject / perScene) : 0, true);
 }
 
 function paintScene() {
-  scrollFrame = 0;
-  progress = Math.min(sectors, Math.max(0, scrollY / stride));
   const page = Math.round(progress);
   const p = clamp(progress);
   home.style.opacity = 1 - clamp(p * 1.55);
@@ -62,18 +75,37 @@ function paintScene() {
     next.disabled = page === sectors;
   }
 }
-function requestScene() {
-  if (!scrollFrame) scrollFrame = requestAnimationFrame(paintScene);
-}
 document.documentElement.classList.add('flightMode');
 select('footer').hidden = false;
 select('#indexBtn').hidden = false;
 arrange();
 if (location.hash === '#projects') go(1,true);
-addEventListener('resize',arrange);
-addEventListener('scroll',requestScene,{passive:true});
-previous.onclick = () => go(current-1);
-next.onclick = () => go(current+1);
+compact.addEventListener('change',arrange);
+let lastWheel = -Infinity;
+addEventListener('wheel', e => {
+  if (dialog.open || e.ctrlKey || !e.deltaY || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+  e.preventDefault();
+  const now = performance.now();
+  const newGesture = now - lastWheel > 150;
+  lastWheel = now;
+  if (newGesture && !transition) go(target + Math.sign(e.deltaY));
+}, {passive:false});
+
+let touchStart = null;
+addEventListener('touchstart', e => {
+  touchStart = !dialog.open && e.touches.length === 1 ? e.touches[0] : null;
+}, {passive:true});
+addEventListener('touchcancel', () => { touchStart = null; });
+addEventListener('touchend', e => {
+  if (!touchStart || dialog.open) return;
+  const end = e.changedTouches[0];
+  const dy = touchStart.clientY - end.clientY;
+  const dx = touchStart.clientX - end.clientX;
+  touchStart = null;
+  if (Math.abs(dy) > 32 && Math.abs(dy) > Math.abs(dx)) go(target + Math.sign(dy));
+}, {passive:true});
+previous.onclick = () => go(target-1);
+next.onclick = () => go(target+1);
 select('.launch').onclick = e => { e.preventDefault(); go(1); };
 select('.brand').onclick = e => { e.preventDefault(); go(0); };
 select('#indexBtn').onclick = () => dialog.showModal();
@@ -84,8 +116,10 @@ dialog.onclick = e => { if(e.target === dialog && !e.target.closest('li')) {
 }};
 addEventListener('keydown',e=>{
   if(dialog.open || e.altKey || e.metaKey || e.ctrlKey) return;
+  if(e.key==='Home' || e.key==='End'){e.preventDefault();go(e.key==='Home'?0:sectors);return;}
+  if(e.code==='Space' && !e.target.closest('a,button')){e.preventDefault();go(target+(e.shiftKey?-1:1));return;}
   const steps={ArrowDown:1,PageDown:1,ArrowUp:-1,PageUp:-1};
-  if(e.key in steps){e.preventDefault();go(current+steps[e.key]);}
+  if(e.key in steps){e.preventDefault();go(target+steps[e.key]);}
 });
 
 const sky = select('#sky');
@@ -96,6 +130,57 @@ const stars = Array.from({length:280},()=>({
 const sparks = [];
 let width, height, pointerX=0, pointerY=0, driftX=0, driftY=0, skyFrame=0, lastPaint=-100;
 const start = performance.now();
+const root = document.documentElement;
+const skipIntro = select('#skipIntro');
+const arrivalLength = 4900;
+function finishArrival(){
+  document.documentElement.classList.remove('arrival');
+  document.documentElement.classList.add('arrived');
+}
+if (!reduced.matches && target === 0) {
+  root.classList.add('arrival');
+  setTimeout(finishArrival,arrivalLength);
+} else {
+  finishArrival();
+}
+skipIntro.onclick = () => { finishArrival(); select('.launch').focus(); };
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape' && root.classList.contains('arrival')) finishArrival();
+});
+reduced.addEventListener('change',()=>{ if(reduced.matches) finishArrival(); });
+
+function drawTunnel(cx,cy,elapsed){
+  const gather = clamp(elapsed / 1050);
+  const release = clamp((elapsed - 2300) / 1250);
+  const intensity = gather * (1 - release);
+  if (intensity <= 0) return;
+  const radius = Math.hypot(width,height) * .55;
+  ink.save();
+  ink.translate(cx,cy);
+  ink.rotate(-.24);
+  ink.scale(1,.66);
+  ink.globalCompositeOperation='lighter';
+  const seconds = elapsed / 1000;
+  for(let i=0; i<86; i++){
+    const phase = (i*.61803399 + seconds*.23 + release*.5) % 1;
+    const depth = (1-phase) ** 2;
+    const angle = i*2.39996 + seconds*.22;
+    const distance = 5 + depth*radius + release*release*radius;
+    const alpha = Math.sin(Math.PI*phase)*intensity;
+    ink.strokeStyle = 'rgba(' + (i%4 ? '176,146,246,' : '255,211,174,') + alpha*.7 + ')';
+    ink.lineWidth = .6 + depth*1.6;
+    ink.beginPath();
+    for(let k=0;k<=7;k++){
+      const arc = k/7;
+      const twist = angle + arc*(.11+.36*depth);
+      const r = distance*(1+arc*.26);
+      const x = Math.cos(twist)*r, y = Math.sin(twist)*r;
+      if(k===0) ink.moveTo(x,y); else ink.lineTo(x,y);
+    }
+    ink.stroke();
+  }
+  ink.restore();
+}
 function fitSky(){
   width=innerWidth;height=innerHeight;
   const pixelRatio=Math.min(2,devicePixelRatio || 1);
@@ -105,14 +190,17 @@ function fitSky(){
 }
 function drawSky(time){
   ink.clearRect(0,0,width,height);
-  const warp=reduced.matches?0:Math.pow(clamp(1-(time-start)/1450),2);
+  const elapsed = time-start;
+  const arriving = !reduced.matches && root.classList.contains('arrival');
+  const warp = arriving ? Math.sin(Math.PI*clamp((elapsed-700)/2500))**2 : 0;
   const cx=width*(compact.matches?.62:.66),cy=height*(compact.matches?.32:.48);
   driftX+=(pointerX-driftX)*.12;driftY+=(pointerY-driftY)*.12;
+  const seconds = reduced.matches ? 0 : (time-start)/1000;
   for(const star of stars){
     const d=star.depth;
-    const travel=reduced.matches?0:progress*17*d;
+    const travel=reduced.matches?0:(progress*17 + seconds*5)*d;
     const x=((star.x*width+driftX*d+travel+width)%width-cx)*(1+warp*.8)+cx;
-    const y=((star.y*height+driftY*d+height)%height-cy)*(1+warp*.8)+cy;
+    const y=((star.y*height+(driftY+seconds*1.7)*d+height)%height-cy)*(1+warp*.8)+cy;
     const glow=reduced.matches?.85:.78+.22*Math.sin(time*.0008+star.phase);
     ink.globalAlpha=(.22+d*.67)*glow;
     ink.fillStyle=d>.88?'#d5b8ff':'#e3e4f4';
@@ -125,6 +213,7 @@ function drawSky(time){
     }
   }
   ink.globalAlpha=1;
+  if(arriving) drawTunnel(cx,cy,elapsed);
   for(const s of sparks){
     const x=s.x*width,y=s.y*height,age=reduced.matches?2:Math.max(0,(time-s.born)/1000);
     const r=4+15*Math.exp(-age*2);
